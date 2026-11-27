@@ -105,22 +105,35 @@ export default function MyBooksPage() {
     }
   }, [session, isPending, router]);
 
-  const fetchMyBooks = async () => {
+  const fetchMyBooks = async (retryCount = 0) => {
     if (!session?.user?.email) return;
     try {
-      setLoading(true);
+      if (retryCount === 0) setLoading(true);
       const serverUrl = getServerUrl();
       const res = await fetch(`${serverUrl}/books`);
+      if (!res.ok) {
+        if (retryCount < 5) {
+          setTimeout(() => fetchMyBooks(retryCount + 1), 3000);
+          return;
+        }
+        throw new Error(`Server returned HTTP ${res.status}`);
+      }
       const data = await res.json();
-      if (data.success) {
+      if (data && data.success) {
         const myBooks = (data.data || []).filter((b) => b.userEmail === session.user.email);
         setBooks(myBooks);
       }
     } catch (err) {
-      console.error('Fetch my books error:', err);
-      toast.error('বইসমূহ লোড করতে ব্যর্থ হয়েছে');
+      console.warn('Fetch my books notice:', err.message);
+      if (retryCount < 5) {
+        setTimeout(() => fetchMyBooks(retryCount + 1), 3000);
+        return;
+      }
+      toast.error(lang === 'bn' ? 'বইসমূহ লোড করতে ব্যর্থ হয়েছে' : 'Failed to load books');
     } finally {
-      setLoading(false);
+      if (retryCount === 0 || retryCount >= 5) {
+        setLoading(false);
+      }
     }
   };
 

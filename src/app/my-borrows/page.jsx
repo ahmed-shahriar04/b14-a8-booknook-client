@@ -32,12 +32,18 @@ export default function MyBorrowsPage() {
     }
   }, [session, isPending, router, lang]);
 
-  const fetchMyBorrows = async () => {
+  const fetchMyBorrows = async (retryCount = 0) => {
     try {
-      setLoading(true);
+      if (retryCount === 0) setLoading(true);
       const jwtRes = await fetch('/api/jwt');
       const jwtData = await jwtRes.json();
       const token = jwtData?.token;
+
+      if (!token) {
+        setBorrows([]);
+        setLoading(false);
+        return;
+      }
 
       const serverUrl = getServerUrl();
       const res = await fetch(`${serverUrl}/borrows`, {
@@ -46,15 +52,31 @@ export default function MyBorrowsPage() {
         },
       });
 
+      if (!res.ok) {
+        if (retryCount < 5) {
+          setTimeout(() => fetchMyBorrows(retryCount + 1), 3000);
+          return;
+        }
+        throw new Error(`Server returned HTTP ${res.status}`);
+      }
+
       const data = await res.json();
-      if (data.success) {
+      if (data && data.success) {
         setBorrows(data.data || []);
+      } else {
+        setBorrows([]);
       }
     } catch (err) {
-      console.error('Fetch my borrows error:', err);
+      console.warn('Fetch my borrows notice:', err.message);
+      if (retryCount < 5) {
+        setTimeout(() => fetchMyBorrows(retryCount + 1), 3000);
+        return;
+      }
       toast.error(lang === 'bn' ? 'ধার নেওয়ার তথ্য লোড করা যায়নি' : 'Failed to load borrow records');
     } finally {
-      setLoading(false);
+      if (retryCount === 0 || retryCount >= 5) {
+        setLoading(false);
+      }
     }
   };
 

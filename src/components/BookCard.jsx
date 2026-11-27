@@ -57,9 +57,11 @@ export default function BookCard({ book, isBorrowed = false }) {
           const res = await fetch(`${serverUrl}/borrows/check/${book._id}`, {
             headers: { Authorization: `Bearer ${token}` },
           });
-          const data = await res.json();
-          if (data.success) {
-            setAlreadyTaken(!!data.hasBorrowed);
+          if (res.ok) {
+            const data = await res.json();
+            if (data.success) {
+              setAlreadyTaken(!!data.hasBorrowed);
+            }
           }
         }
       } catch (err) {

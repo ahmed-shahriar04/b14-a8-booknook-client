@@ -52,21 +52,34 @@ export default function BookDetailsPage() {
     d.setDate(d.getDate() + 14);
     setReturnDate(d.toISOString().split('T')[0]);
 
-    const fetchBook = async () => {
+    const fetchBook = async (retryCount = 0) => {
       try {
         const serverUrl = getServerUrl();
         const res = await fetch(`${serverUrl}/books/${bookId}`);
+        if (!res.ok) {
+          if (retryCount < 5) {
+            setTimeout(() => fetchBook(retryCount + 1), 3000);
+            return;
+          }
+          throw new Error(`Server returned HTTP ${res.status}`);
+        }
         const data = await res.json();
-        if (data.success && data.data) {
+        if (data && data.success && data.data) {
           setBook(data.data);
           document.title = `BookNook | ${data.data.title}`;
         } else {
-          toast.error(data.message || (lang === 'bn' ? 'বইটি খুঁজে পাওয়া যায়নি' : 'Book not found'));
+          toast.error(data?.message || (lang === 'bn' ? 'বইটি খুঁজে পাওয়া যায়নি' : 'Book not found'));
         }
-      } catch {
+      } catch (err) {
+        if (retryCount < 5) {
+          setTimeout(() => fetchBook(retryCount + 1), 3000);
+          return;
+        }
         toast.error(lang === 'bn' ? 'বইয়ের তথ্য লোড করতে ব্যর্থ হয়েছে' : 'Failed to load book information');
       } finally {
-        setLoading(false);
+        if (retryCount === 0 || retryCount >= 5) {
+          setLoading(false);
+        }
       }
     };
 
